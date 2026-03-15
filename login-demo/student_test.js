@@ -2,10 +2,16 @@ const { Builder, By, until } = require('selenium-webdriver');
 const { expect } = require('chai');
 const path = require('path');
 
-// Helper function to slow down the demo so it's easy to watch
+/**
+ * --- SELENIUM DEMO CONFIGURATION ---
+ * This script automates a student registration and login portal demo.
+ * It features a single user persona "Sarah Jenkins" to make the flow easy to follow.
+ */
+
+// Helper: Pause execution for a set duration (visual effect)
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// Helper function to type characters one by one slowly
+// Helper: Types text character-by-character to simulate a human user
 async function slowType(element, text, delay = 100) {
     for (let i = 0; i < text.length; i++) {
         await element.sendKeys(text[i]);
@@ -13,289 +19,211 @@ async function slowType(element, text, delay = 100) {
     }
 }
 
+// Helper: Silently inject a user into the webpage's mock database
+// This avoids having to manually register a user before every login test.
+async function injectUser(driver, user) {
+    await driver.executeScript(`
+        window.mockDatabase = window.mockDatabase || {};
+        mockDatabase['${user.email}'] = { 
+            name: '${user.name}', 
+            password: '${user.password}' 
+        };
+    `);
+}
+
 describe('Student Registration and Login Demo', function () {
-    this.timeout(3600000); // 1 hour timeout per test to allow for indefinite pauses
+    // Large timeout allows the presenter to pause indefinitely during Step-by-Step mode
+    this.timeout(3600000);
     let driver;
     const localUrl = 'file://' + path.join(__dirname, 'student_portal.html');
 
-    // Test data - Now using just ONE realistic demo user
+    // The demo's main persona
     const studentUser = {
         name: 'Sarah Jenkins',
         email: 'sarah@university.edu',
         password: 'securepassword123'
     };
 
+    /**
+     * SETUP: Initialize browser and show the Mode Selection Bar
+     */
     before(async function () {
         driver = await new Builder().forBrowser('chrome').build();
         await driver.manage().window().maximize();
 
-        // Let user select mode before tests begin
+        // Inject the Demo Mode Bar into the portal page
         await driver.get(localUrl);
         await driver.executeScript(`
             const bar = document.createElement('div');
             bar.id = 'demo-mode-bar';
-            bar.style.position = 'fixed';
-            bar.style.top = '0'; bar.style.left = '0';
-            bar.style.width = '100%'; bar.style.height = '70px';
-            bar.style.backgroundColor = '#2c3e50';
-            bar.style.zIndex = '999999';
-            bar.style.display = 'flex';
-            bar.style.justifyContent = 'center';
-            bar.style.alignItems = 'center';
-            bar.style.boxShadow = '0 2px 5px rgba(0,0,0,0.3)';
-            bar.style.fontFamily = 'Arial, sans-serif';
+            bar.style.cssText = 'position:fixed; top:0; left:0; width:100%; height:70px; background:#2c3e50; z-index:999999; display:flex; justify-content:center; align-items:center; box-shadow:0 2px 5px rgba(0,0,0,0.3); font-family:sans-serif;';
 
             const title = document.createElement('span');
             title.innerText = 'SELECT DEMO MODE: ';
-            title.style.color = 'white';
-            title.style.fontWeight = 'bold';
-            title.style.marginRight = '20px';
+            title.style.cssText = 'color:white; font-weight:bold; margin-right:20px;';
             bar.appendChild(title);
 
-            const stepBtn = document.createElement('button');
-            stepBtn.innerText = '1. Step-by-Step';
-            stepBtn.style.margin = '0 10px'; stepBtn.style.padding = '10px 20px'; stepBtn.style.fontSize = '14px';
-            stepBtn.style.cursor = 'pointer'; stepBtn.style.backgroundColor = '#3498db'; stepBtn.style.color = 'white'; stepBtn.style.border = 'none'; stepBtn.style.borderRadius = '4px';
-            stepBtn.onclick = () => { 
-                window.demoModeSelected = 'step'; 
-                bar.remove();
+            const createBtn = (text, bg, mode) => {
+                const btn = document.createElement('button');
+                btn.innerText = text;
+                btn.style.cssText = \`margin:0 10px; padding:10px 20px; font-size:14px; cursor:pointer; background:\${bg}; color:white; border:none; border-radius:4px;\`;
+                btn.onclick = () => { window.demoModeSelected = mode; bar.remove(); };
+                return btn;
             };
-            bar.appendChild(stepBtn);
 
-            const autoBtn = document.createElement('button');
-            autoBtn.innerText = '2. Auto-Run All';
-            autoBtn.style.margin = '0 10px'; autoBtn.style.padding = '10px 20px'; autoBtn.style.fontSize = '14px';
-            autoBtn.style.cursor = 'pointer'; autoBtn.style.backgroundColor = '#27ae60'; autoBtn.style.color = 'white'; autoBtn.style.border = 'none'; autoBtn.style.borderRadius = '4px';
-            autoBtn.onclick = () => { 
-                window.demoModeSelected = 'auto'; 
-                bar.remove();
-            };
-            bar.appendChild(autoBtn);
-
+            bar.appendChild(createBtn('1. Step-by-Step', '#3498db', 'step'));
+            bar.appendChild(createBtn('2. Auto-Run All', '#27ae60', 'auto'));
             document.body.appendChild(bar);
         `);
 
-        // Wait for selection
-        global.demoMode = await driver.wait(async function () {
+        // Pause mocha execution until the presenter clicks a button
+        global.demoMode = await driver.wait(async () => {
             return await driver.executeScript('return window.demoModeSelected;');
-        }, 3600000); // 1 hour timeout
+        }, 3600000);
     });
 
     after(async function () {
-        if (driver) {
-            await driver.quit();
-        }
+        if (driver) await driver.quit();
     });
 
+    /**
+     * PAUSE LOGIC: After each test, decide whether to wait for "Next" or just pause
+     */
     afterEach(async function () {
         if (global.demoMode === 'step') {
             await driver.executeScript(`
                 const btn = document.createElement('button');
-                btn.id = 'demo-next-btn';
                 btn.innerHTML = 'Continue to Next Test &#9658;';
-                btn.style.position = 'fixed';
-                btn.style.top = '20px';
-                btn.style.right = '20px';
-                btn.style.padding = '15px 25px';
-                btn.style.fontSize = '18px';
-                btn.style.fontWeight = 'bold';
-                btn.style.backgroundColor = '#28a745';
-                btn.style.color = 'white';
-                btn.style.border = 'none';
-                btn.style.borderRadius = '5px';
-                btn.style.cursor = 'pointer';
-                btn.style.boxShadow = '0 4px 6px rgba(0,0,0,0.3)';
-                btn.style.zIndex = '99999';
-
-                btn.onmouseover = () => btn.style.backgroundColor = '#218838';
-                btn.onmouseout = () => btn.style.backgroundColor = '#28a745';
-
-                btn.onclick = function() {
-                    window.demoUserClickedNext = true;
-                    btn.innerHTML = 'Loading...';
-                    btn.style.backgroundColor = '#6c757d';
-                };
+                btn.style.cssText = 'position:fixed; top:20px; right:20px; padding:15px 25px; font-size:18px; font-weight:bold; background:#28a745; color:white; border:none; border-radius:5px; cursor:pointer; box-shadow:0 4px 6px rgba(0,0,0,0.3); z-index:99999;';
+                btn.onclick = () => { window.demoUserClickedNext = true; btn.innerHTML = 'Loading...'; btn.style.background = '#6c757d'; };
                 document.body.appendChild(btn);
             `);
 
-            console.log('Test finished. Waiting for manual continuation...');
-
-            // Wait until the button is clicked!
-            await driver.wait(async function () {
-                let clicked = await driver.executeScript('return window.demoUserClickedNext === true;');
-                return clicked;
-            }, 3600000); // Wait up to an hour
+            // Wait for the manual click
+            await driver.wait(async () => {
+                return await driver.executeScript('return window.demoUserClickedNext === true;');
+            }, 3600000);
 
             await driver.executeScript('window.demoUserClickedNext = false;');
         } else {
-            // Auto mode: just pause briefly so it's not a jarring jump
+            // In Auto-Run mode, just pause for 2 seconds for visibility
             await sleep(2000);
         }
     });
+
+    /** --- TEST CASES --- **/
 
     it('1️⃣ should fail registration if fields are missing', async function () {
         await driver.get(localUrl);
         await sleep(1500);
 
-        // Fill only name slowly
+        // Demonstrate validation: user forgets email and password
         const nameField = await driver.findElement(By.id('regName'));
         await slowType(nameField, studentUser.name);
         await sleep(1000);
 
         await driver.findElement(By.id('registerBtn')).click();
 
-        let msgEl = await driver.wait(until.elementLocated(By.id('registerMessage')), 5000);
-        await driver.wait(until.elementIsVisible(msgEl), 5000);
-        let msgText = await msgEl.getText();
-
+        const msgText = await driver.findElement(By.id('registerMessage')).getText();
         expect(msgText).to.equal('All fields are required!');
     });
 
-    it('2️⃣ should fail registration if email is missing @ symbol', async function () {
+    it('2️⃣ should fail registration if email format is invalid', async function () {
         await driver.get(localUrl);
         await sleep(1500);
 
-        const nameField = await driver.findElement(By.id('regName'));
-        await slowType(nameField, studentUser.name);
-        await sleep(500);
-
-        const emailField = await driver.findElement(By.id('regEmail'));
-        await slowType(emailField, 'sarah.juniversity.edu'); // Missing @ symbol
-        await sleep(500);
-
-        const passField = await driver.findElement(By.id('regPassword'));
-        await slowType(passField, studentUser.password);
-        await sleep(500);
+        // Demonstrate email regex validation: user forgets '@' symbol
+        await slowType(await driver.findElement(By.id('regName')), studentUser.name);
+        await slowType(await driver.findElement(By.id('regEmail')), 'sarah.juniversity.edu');
+        await slowType(await driver.findElement(By.id('regPassword')), studentUser.password);
+        await sleep(1000);
 
         await driver.findElement(By.id('registerBtn')).click();
 
-        let msgEl = await driver.wait(until.elementLocated(By.id('registerMessage')), 5000);
-        await driver.wait(until.elementIsVisible(msgEl), 5000);
-        let msgText = await msgEl.getText();
-
+        const msgText = await driver.findElement(By.id('registerMessage')).getText();
         expect(msgText).to.equal('Please enter a valid email address!');
     });
 
-    it('3️⃣ should fail registration if email is already used', async function () {
-        await driver.get(localUrl);
-        await sleep(1000);
-
-        // Silently prepopulate the mock database so the user exists
-        await driver.executeScript(`
-            mockDatabase['${studentUser.email}'] = { 
-                name: '${studentUser.name}', 
-                password: '${studentUser.password}' 
-            };
-        `);
-
-        const nameField = await driver.findElement(By.id('regName'));
-        await slowType(nameField, studentUser.name);
-        await sleep(500);
-
-        const emailField = await driver.findElement(By.id('regEmail'));
-        await slowType(emailField, studentUser.email);
-        await sleep(500);
-
-        const passField = await driver.findElement(By.id('regPassword'));
-        await slowType(passField, studentUser.password);
-        await sleep(1000);
-
-        await driver.findElement(By.id('registerBtn')).click();
-
-        let msgEl = await driver.wait(until.elementLocated(By.id('registerMessage')), 5000);
-        await driver.wait(until.elementTextContains(msgEl, 'Email already registered!'), 5000);
-    });
-
-    it('4️⃣ should successfully register a new student', async function () {
+    it('3️⃣ should successfully register a new student', async function () {
         await driver.get(localUrl);
         await sleep(1500);
 
-        // Clear mock database to ensure clean state
+        // SETUP: Clear database for a clean registration demo
         await driver.executeScript(`for (let key in mockDatabase) delete mockDatabase[key];`);
 
-        const nameField = await driver.findElement(By.id('regName'));
-        await slowType(nameField, studentUser.name);
-        await sleep(500);
-
-        const emailField = await driver.findElement(By.id('regEmail'));
-        await slowType(emailField, studentUser.email);
-        await sleep(500);
-
-        const passField = await driver.findElement(By.id('regPassword'));
-        await slowType(passField, studentUser.password);
+        await slowType(await driver.findElement(By.id('regName')), studentUser.name);
+        await slowType(await driver.findElement(By.id('regEmail')), studentUser.email);
+        await slowType(await driver.findElement(By.id('regPassword')), studentUser.password);
         await sleep(1000);
 
         await driver.findElement(By.id('registerBtn')).click();
 
-        let msgEl = await driver.wait(until.elementLocated(By.id('registerMessage')), 5000);
+        // Verify success and automatic redirect to login
+        const msgEl = await driver.wait(until.elementLocated(By.id('registerMessage')), 5000);
         await driver.wait(until.elementTextContains(msgEl, 'Registration successful!'), 5000);
 
-        // Wait for redirect to Login
-        let loginSection = await driver.findElement(By.id('loginSection'));
+        const loginSection = await driver.findElement(By.id('loginSection'));
         await driver.wait(async () => {
-            const cls = await loginSection.getAttribute('class');
-            return !cls.includes('hidden');
-        }, 3000);
+            return !(await loginSection.getAttribute('class')).includes('hidden');
+        }, 5000);
+    });
+
+    it('4️⃣ should fail registration if email is already used', async function () {
+        await driver.get(localUrl);
+        await sleep(1000);
+
+        // SETUP: Pre-fill database so Sarah already "exists"
+        await injectUser(driver, studentUser);
+
+        // Attempt to register again
+        await slowType(await driver.findElement(By.id('regName')), studentUser.name);
+        await slowType(await driver.findElement(By.id('regEmail')), studentUser.email);
+        await slowType(await driver.findElement(By.id('regPassword')), studentUser.password);
+        await sleep(1000);
+
+        await driver.findElement(By.id('registerBtn')).click();
+
+        const msgStatus = await driver.wait(until.elementLocated(By.id('registerMessage')), 5000);
+        await driver.wait(until.elementTextContains(msgStatus, 'Email already registered!'), 5000);
     });
 
     it('5️⃣ should fail login with wrong password', async function () {
         await driver.get(localUrl);
         await sleep(1000);
 
-        // Silently inject user into database
-        await driver.executeScript(`
-            mockDatabase['${studentUser.email}'] = { 
-                name: '${studentUser.name}', 
-                password: '${studentUser.password}' 
-            };
-        `);
+        // SETUP: Inject user so they can login
+        await injectUser(driver, studentUser);
 
-        // Switch to Login section
+        // Navigate to Login section
         await driver.findElement(By.id('goToLogin')).click();
         await sleep(1000);
 
-        const emailField = await driver.findElement(By.id('loginEmail'));
-        await slowType(emailField, studentUser.email);
-        await sleep(500);
-
-        const passField = await driver.findElement(By.id('loginPassword'));
-        await slowType(passField, 'wrongpassword123'); // Wrong password
+        await slowType(await driver.findElement(By.id('loginEmail')), studentUser.email);
+        await slowType(await driver.findElement(By.id('loginPassword')), 'wrong_password_demo');
         await sleep(1000);
 
         await driver.findElement(By.id('loginBtn')).click();
 
-        let msgEl = await driver.wait(until.elementLocated(By.id('loginMessage')), 5000);
-        await driver.wait(until.elementTextContains(msgEl, 'Incorrect password!'), 5000);
+        const msgText = await driver.findElement(By.id('loginMessage')).getText();
+        expect(msgText).to.equal('Incorrect password!');
     });
 
     it('6️⃣ should successfully login with correct credentials', async function () {
         await driver.get(localUrl);
         await sleep(1000);
 
-        // Silently inject user into database
-        await driver.executeScript(`
-            mockDatabase['${studentUser.email}'] = { 
-                name: '${studentUser.name}', 
-                password: '${studentUser.password}' 
-            };
-        `);
+        await injectUser(driver, studentUser);
 
-        // Switch to Login section
         await driver.findElement(By.id('goToLogin')).click();
         await sleep(1000);
 
-        const emailField = await driver.findElement(By.id('loginEmail'));
-        await slowType(emailField, studentUser.email);
-        await sleep(500);
-
-        const passField = await driver.findElement(By.id('loginPassword'));
-        await slowType(passField, studentUser.password); // Correct password
+        await slowType(await driver.findElement(By.id('loginEmail')), studentUser.email);
+        await slowType(await driver.findElement(By.id('loginPassword')), studentUser.password);
         await sleep(1000);
 
         await driver.findElement(By.id('loginBtn')).click();
 
-        let msgEl = await driver.wait(until.elementLocated(By.id('loginMessage')), 5000);
+        const msgEl = await driver.wait(until.elementLocated(By.id('loginMessage')), 5000);
         await driver.wait(until.elementTextContains(msgEl, `Welcome, ${studentUser.name}!`), 5000);
-        await sleep(1000);
     });
 });
