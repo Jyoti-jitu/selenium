@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Student Portal - Demo</title>
+    <style>
+        body { font-family: Arial, sans-serif; background-color: #f4f4f4; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+        .container { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 0 10px rgba(0,0,0,0.1); width: 300px; }
+        .form-group { margin-bottom: 15px; }
+        .form-group label { display: block; margin-bottom: 5px; }
+        .form-group input { width: 100%; padding: 8px; box-sizing: border-box; }
+        button { width: 100%; padding: 10px; background-color: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer; }
+        button:hover { background-color: #0056b3; }
+        .message { margin-top: 10px; font-weight: bold; text-align: center; }
+        .error { color: red; }
+        .success { color: green; }
+        .hidden { display: none; }
+        h2 { text-align: center; }
+        .toggle-link { display: block; text-align: center; margin-top: 15px; color: #007bff; cursor: pointer; text-decoration: underline; }
+    </style>
+</head>
+<body>
+
+    <!-- Registration Section -->
+    <div class="container" id="registerSection">
+        <h2>Student Register</h2>
+        <div class="form-group">
+            <label for="regName">Full Name</label>
+            <input type="text" id="regName" placeholder="Enter full name">
+        </div>
+        <div class="form-group">
+            <label for="regEmail">Email</label>
+            <input type="email" id="regEmail" placeholder="Enter email">
+        </div>
+        <div class="form-group">
+            <label for="regPassword">Password</label>
+            <input type="password" id="regPassword" placeholder="Enter password">
+        </div>
+        <button id="registerBtn">Register</button>
+        <div id="registerMessage" class="message"></div>
+        <a class="toggle-link" id="goToLogin">Already registered? Go to Login</a>
+    </div>
+
+    <!-- Login Section -->
+    <div class="container hidden" id="loginSection">
+        <h2>Student Login</h2>
+        <div class="form-group">
+            <label for="loginEmail">Email</label>
+            <input type="email" id="loginEmail" placeholder="Enter email">
+        </div>
+        <div class="form-group">
+            <label for="loginPassword">Password</label>
+            <input type="password" id="loginPassword" placeholder="Enter password">
+        </div>
+        <button id="loginBtn">Login</button>
+        <div id="loginMessage" class="message"></div>
+        <a class="toggle-link" id="goToRegister">New student? Go to Register</a>
+    </div>
+
+    <script>
+        // Mock database for demo purposes
+        const mockDatabase = {};
+
+        const registerSection = document.getElementById('registerSection');
+        const loginSection = document.getElementById('loginSection');
+        const goToList = document.getElementById('goToLogin');
+        const goToReg = document.getElementById('goToRegister');
+
+        goToList.addEventListener('click', () => {
+            registerSection.classList.add('hidden');
+            loginSection.classList.remove('hidden');
+            document.getElementById('registerMessage').innerText = '';
+        });
+
+        goToReg.addEventListener('click', () => {
+            loginSection.classList.add('hidden');
+            registerSection.classList.remove('hidden');
+            document.getElementById('loginMessage').innerText = '';
+        });
+
+        // Handle Registration
+        document.getElementById('registerBtn').addEventListener('click', () => {
+            const name = document.getElementById('regName').value.trim();
+            const email = document.getElementById('regEmail').value.trim();
+            const password = document.getElementById('regPassword').value.trim();
+            const msgEl = document.getElementById('registerMessage');
+            
+            // Simple Email Regex
+            const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+            if (!name || !email || !password) {
+                msgEl.innerText = 'All fields are required!';
+                msgEl.className = 'message error';
+                return;
+            }
+            
+            if (!emailPattern.test(email)) {
+                msgEl.innerText = 'Please enter a valid email address!';
+                msgEl.className = 'message error';
+                return;
+            }
+
+            if (mockDatabase[email]) {
+                msgEl.innerText = 'Email already registered!';
+                msgEl.className = 'message error';
+                return;
+            }
+
+            // Register user
+            mockDatabase[email] = { name, password };
+            msgEl.innerText = 'Registration successful!';
+            msgEl.className = 'message success';
+            
+            // Clear inputs
+            document.getElementById('regName').value = '';
+            document.getElementById('regEmail').value = '';
+            document.getElementById('regPassword').value = '';
+            
+            // Optionally, switch to login after short delay
+            setTimeout(() => {
+                goToList.click();
+            }, 1000);
+        });
+
+        // Handle Login
+        document.getElementById('loginBtn').addEventListener('click', () => {
+            const email = document.getElementById('loginEmail').value.trim();
+            const password = document.getElementById('loginPassword').value.trim();
+            const msgEl = document.getElementById('loginMessage');
+            
+            // Simple Email Regex
+            const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+            if (!email || !password) {
+                msgEl.innerText = 'All fields are required!';
+                msgEl.className = 'message error';
+                return;
+            }
+            
+            if (!emailPattern.test(email)) {
+                msgEl.innerText = 'Please enter a valid email address!';
+                msgEl.className = 'message error';
+                return;
+            }
+
+            if (!mockDatabase[email]) {
+                msgEl.innerText = 'Email not found. Please register.';
+                msgEl.className = 'message error';
+                return;
+            }
+
+            if (mockDatabase[email].password !== password) {
+                msgEl.innerText = 'Incorrect password!';
+                msgEl.className = 'message error';
+                return;
+            }
+
+            msgEl.innerText = `Welcome, ${mockDatabase[email].name}!`;
+            msgEl.className = 'message success';
+        });
+    </script>
+</body>
+</html>

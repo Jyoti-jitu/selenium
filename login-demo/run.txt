@@ -1,0 +1,2 @@
+cd /home/jitu/Desktop/Selenium/login-demo
+npx mocha student_test.js
